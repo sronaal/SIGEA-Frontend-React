@@ -226,6 +226,8 @@ const TRANSLATIONS: Record<string, string> = {
   "Todavía no hay ponderación acumulada.": "There is no accumulated weight yet.",
   "Calculado por el sistema con las notas registradas.": "Calculated by the system from the recorded grades.",
   "Sin evaluaciones registradas.": "No assessments recorded.",
+  "La ponderación de la asignatura está completa.": "The assignment weight is complete.",
+  "La suma activa de la asignatura (evaluaciones y actividades, todos los períodos) no puede superar el 100%.": "The active weight of the assignment (assessments and activities, all terms) cannot exceed 100%.",
   Tipo: "Type",
   Origen: "Origin",
   "Por origen": "By origin",

@@ -664,7 +664,7 @@ export default function GradesPage() {
                     {accumulatedWeight === null
                       ? "No disponible."
                       : accumulatedWeight >= 100
-                        ? "La ponderación del período está completa."
+                        ? "La ponderación de la asignatura está completa."
                         : `Promedios provisionales: falta ${100 - accumulatedWeight}% de ponderación.`}
                   </small>
                 </div>
@@ -858,7 +858,7 @@ export default function GradesPage() {
                 />
               </FormField>
 
-              <FormField label="Ponderación (%)" hint="La suma activa del período no puede superar el 100%.">
+              <FormField label="Ponderación (%)" hint="La suma activa de la asignatura (evaluaciones y actividades, todos los períodos) no puede superar el 100%.">
                 <input
                   required
                   type="number"
