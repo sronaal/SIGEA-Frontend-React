@@ -1,4 +1,6 @@
 import type { ApiErrorPayload } from "@/types/guardian";
+import type { AuthSession } from "@/types/auth";
+import { sessionStore } from "@/services/sessionStore";
 
 /** Fallback used when `VITE_API_URL` is not provided at build time. */
 export const DEFAULT_API_BASE_URL = "http://localhost:8080";
@@ -107,16 +109,28 @@ function buildHeaders(accessToken?: string, json = true): Headers {
 export function createHttpClient(baseUrl: string): HttpClient {
   const url = (path: string): string => `${baseUrl.replace(/\/+$/, "")}${path}`;
 
-  const send = async <T>(
+  // A single in-flight refresh is shared by every concurrent 401, so the rotation of the refresh
+  // token happens once even when several requests fail at the same time.
+  let refreshInFlight: Promise<AuthSession | null> | null = null;
+
+  const renewSession = (): Promise<AuthSession | null> => {
+    if (!refreshInFlight) {
+      refreshInFlight = refreshSession(baseUrl).finally(() => {
+        refreshInFlight = null;
+      });
+    }
+    return refreshInFlight;
+  };
+
+  const dispatch = async (
     path: string,
     method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE",
     body: unknown,
-    accessToken?: string,
-    isForm = false,
-  ): Promise<T> => {
-    let response: Response;
+    accessToken: string | undefined,
+    isForm: boolean,
+  ): Promise<Response> => {
     try {
-      response = await fetch(url(path), {
+      return await fetch(url(path), {
         method,
         headers: buildHeaders(accessToken, !isForm),
         ...(method !== "GET" && body !== undefined
@@ -125,6 +139,25 @@ export function createHttpClient(baseUrl: string): HttpClient {
       });
     } catch {
       throw new ApiError(0, "NETWORK_ERROR", "The API is unreachable.");
+    }
+  };
+
+  const send = async <T>(
+    path: string,
+    method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE",
+    body: unknown,
+    accessToken?: string,
+    isForm = false,
+  ): Promise<T> => {
+    let response = await dispatch(path, method, body, accessToken, isForm);
+
+    // An expired access token answers 401. Renew it through the refresh token and replay the
+    // request once; the session is only discarded when the refresh itself is rejected.
+    if (response.status === 401 && accessToken) {
+      const renewed = await renewSession();
+      if (renewed?.accessToken) {
+        response = await dispatch(path, method, body, renewed.accessToken, isForm);
+      }
     }
 
     if (!response.ok) {
@@ -154,12 +187,12 @@ export function createHttpClient(baseUrl: string): HttpClient {
     delete: <T>(path: string, body?: unknown, accessToken?: string) =>
       send<T>(path, "DELETE", body, accessToken),
     blob: async (path: string, accessToken?: string): Promise<Blob> => {
-      let response: Response;
-      try {
-        // The preview endpoint needs the bearer token, so the file can never be a plain <img src>.
-        response = await fetch(url(path), { headers: buildHeaders(accessToken, false) });
-      } catch {
-        throw new ApiError(0, "NETWORK_ERROR", "The API is unreachable.");
+      let response = await dispatchBlob(url(path), accessToken);
+      if (response.status === 401 && accessToken) {
+        const renewed = await renewSession();
+        if (renewed?.accessToken) {
+          response = await dispatchBlob(url(path), renewed.accessToken);
+        }
       }
       if (!response.ok) {
         throw await toApiError(response);
@@ -167,6 +200,44 @@ export function createHttpClient(baseUrl: string): HttpClient {
       return response.blob();
     },
   };
+}
+
+/** POSTs the stored refresh token and publishes the renewed session, or clears it on rejection. */
+async function refreshSession(baseUrl: string): Promise<AuthSession | null> {
+  const refreshToken = sessionStore.get()?.refreshToken;
+  if (!refreshToken) {
+    return null;
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl.replace(/\/+$/, "")}/api/v1/auth/refresh`, {
+      method: "POST",
+      headers: new Headers({ Accept: "application/json", "Content-Type": "application/json" }),
+      body: JSON.stringify({ refreshToken }),
+    });
+  } catch {
+    return null;
+  }
+
+  if (!response.ok) {
+    // The refresh token is no longer valid: the session cannot be renewed, so it ends here.
+    sessionStore.set(null);
+    return null;
+  }
+
+  const session = (await response.json()) as AuthSession;
+  sessionStore.set(session);
+  return session;
+}
+
+/** Fetches a binary payload; the bearer token travels in the header, never in the URL. */
+async function dispatchBlob(url: string, accessToken?: string): Promise<Response> {
+  try {
+    return await fetch(url, { headers: buildHeaders(accessToken, false) });
+  } catch {
+    throw new ApiError(0, "NETWORK_ERROR", "The API is unreachable.");
+  }
 }
 
 /** Default client, pointed at the configured API base URL. */

@@ -116,6 +116,12 @@ function createApi(overrides: Partial<TeacherWorkspaceApi> = {}): TeacherWorkspa
       records: [],
     })),
     saveGrades: vi.fn(),
+    getGradebook: vi.fn(async (assignmentId: number) => ({
+      assignment: { id: assignmentId, subject: "Matemáticas", grade: "8", group: "A", academicYear: 2026 },
+      totals: { weightedSum: 0, weightSum: 0, average: null, averageStatus: "UNAVAILABLE" as const },
+      columns: [],
+      rows: [],
+    })),
     ...overrides,
   };
 }

@@ -44,6 +44,8 @@ const TEACHER_SESSION: AuthSession = {
 function createApi(session: AuthSession = STUDENT_SESSION): AuthApi {
   return {
     login: vi.fn(async () => session),
+    refresh: vi.fn(async () => session),
+    logout: vi.fn(async () => undefined),
     me: vi.fn(async () => ({
       scope: session.scope,
       role: session.role,
@@ -138,6 +140,12 @@ function createTeacherWorkspaceApi(): TeacherWorkspaceApi {
     getAssessments: vi.fn(async () => ({ assignmentId: 1, accumulatedWeight: 0, assessments: [] })),
     getAssessmentGrades: vi.fn(async () => ({ assessmentId: 1, records: [] })),
     saveGrades: vi.fn(),
+    getGradebook: vi.fn(async (assignmentId: number) => ({
+      assignment: { id: assignmentId, subject: "Matemáticas", grade: "8", group: "A", academicYear: 2026 },
+      totals: { weightedSum: 0, weightSum: 0, average: null, averageStatus: "UNAVAILABLE" as const },
+      columns: [],
+      rows: [],
+    })),
   };
 }
 
