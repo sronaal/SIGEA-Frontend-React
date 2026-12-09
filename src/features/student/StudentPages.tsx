@@ -1,6 +1,11 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
-import type { FormEvent } from "react";
-import { FileBoard } from "@/components/FileBoard";
+import type { ChangeEvent, FormEvent } from "react";
+import {
+  ALLOWED_EXTENSIONS,
+  FileBoard,
+  MAX_FILES_PER_DELIVERY,
+  validateFiles,
+} from "@/components/FileBoard";
 
 import {
   AlertCircle,
@@ -764,6 +769,9 @@ export function StudentActivitiesPage() {
   );
 }
 
+/** `accept` attribute that mirrors the backend storage contract. */
+const DELIVERY_ACCEPT = ALLOWED_EXTENSIONS.map((extension) => `.${extension}`).join(",");
+
 /** Instructions of a published activity and the single delivery form. */
 export function ActivityDetailPage() {
   const api = useStudentPortalApi();
@@ -776,6 +784,8 @@ export function ActivityDetailPage() {
   const [submitted, setSubmitted] = useState<StudentSubmission | null>(null);
   const [contenido, setContenido] = useState("");
   const [archivoRef, setArchivoRef] = useState("");
+  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
+  const [filesError, setFilesError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
@@ -849,18 +859,41 @@ export function ActivityDetailPage() {
   const canResubmit =
     submissionId !== null && status !== "CALIFICADA" && isBeforeDueDate(activity.dueDate);
 
+  const handleFilesChange = (event: ChangeEvent<HTMLInputElement>): void => {
+    const candidates = Array.from(event.target.files ?? []);
+    // A file input with `multiple` replaces its selection on every change, so the pending list is
+    // validated from scratch instead of accumulating previous picks.
+    const error = validateFiles(candidates, 0);
+    if (error) {
+      setFilesError(error);
+      return;
+    }
+    setFilesError(null);
+    setPendingFiles(candidates);
+  };
+
   const handleSubmit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
     setSubmitError(null);
 
     const content = contenido.trim();
-    const fileRef = archivoRef.trim();
+    let fileRef = archivoRef.trim();
+    // Documents are only attached on the first delivery; resubmission keeps using the FileBoard,
+    // because the upload endpoint is keyed by the delivery id.
+    const files = canSubmit ? pendingFiles : [];
 
-    if (!content && !fileRef) {
-      setSubmitError("Escribe una respuesta o indica un archivo de referencia.");
+    if (!content && !fileRef && files.length === 0) {
+      setSubmitError("Escribe una respuesta, indica un archivo de referencia o adjunta un documento.");
       return;
     }
     if (!accessToken) return;
+
+    // The JSON create/update requires `contenido` or `archivoRef`; when the student only picks
+    // documents, the first file name satisfies the contract and the real upload happens next.
+    const [firstFile] = files;
+    if (!content && !fileRef && firstFile) {
+      fileRef = firstFile.name;
+    }
 
     const payload: SubmissionPayload = {
       ...(content ? { contenido: content } : {}),
@@ -875,6 +908,22 @@ export function ActivityDetailPage() {
       setSubmitted(submission);
       setContenido("");
       setArchivoRef("");
+      setPendingFiles([]);
+
+      if (canSubmit && files.length > 0) {
+        // The delivery already exists, so a failed upload must not discard it: the FileBoard that
+        // appears next lets the student retry the same documents.
+        try {
+          await api.uploadFiles(submission.id, files, accessToken);
+        } catch (caught) {
+          setSubmitError(
+            errorMessage(
+              caught,
+              "La entrega se registró, pero no pudimos subir los documentos. Intenta adjuntarlos de nuevo.",
+            ),
+          );
+        }
+      }
     } catch (caught) {
       setSubmitError(
         errorMessage(caught, "No pudimos registrar tu entrega. Intenta de nuevo."),
@@ -960,6 +1009,26 @@ export function ActivityDetailPage() {
                   />
                 </div>
               </FormField>
+
+              {canSubmit && (
+                <FormField
+                  label="Documentos de la entrega (opcional)"
+                  hint={
+                    pendingFiles.length > 0
+                      ? `${pendingFiles.length} documento(s) listo(s) para subir.`
+                      : `PDF, Word, Excel o imágenes de hasta 10 MB (máximo ${MAX_FILES_PER_DELIVERY}).`
+                  }
+                  error={filesError ?? undefined}
+                >
+                  <input
+                    type="file"
+                    multiple
+                    accept={DELIVERY_ACCEPT}
+                    aria-label="Documentos de la entrega"
+                    onChange={handleFilesChange}
+                  />
+                </FormField>
+              )}
 
               <Button type="submit" disabled={busy}>
                 {busy

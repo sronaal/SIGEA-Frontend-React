@@ -486,6 +486,37 @@ describe("ActivityDetailPage", () => {
     expect(await screen.findByText(/actividad entregada/i)).toBeInTheDocument();
   });
 
+  it("uploads the selected documents after creating the delivery", async () => {
+    const user = userEvent.setup();
+    const api = createApi();
+    renderActivityDetail(api);
+
+    await screen.findByRole("heading", { name: "Informe de ecosistemas" });
+    await user.type(
+      screen.getByRole("textbox", { name: /respuesta/i }),
+      "Adjunto mi informe final.",
+    );
+
+    const file = new File(["contenido"], "informe.pdf", { type: "application/pdf" });
+    await user.upload(screen.getByLabelText(/documentos de la entrega/i), file);
+    await user.click(screen.getByRole("button", { name: /enviar entrega/i }));
+
+    await waitFor(() =>
+      expect(api.submitActivity).toHaveBeenCalledWith(
+        7,
+        { contenido: "Adjunto mi informe final." },
+        "student-token",
+      ),
+    );
+    await waitFor(() => expect(api.uploadFiles).toHaveBeenCalledTimes(1));
+
+    const [submissionArg, filesArg, tokenArg] = vi.mocked(api.uploadFiles).mock.calls[0]!;
+    expect(submissionArg).toBe(3);
+    expect(tokenArg).toBe("student-token");
+    expect(filesArg).toHaveLength(1);
+    expect(filesArg[0]!.name).toBe("informe.pdf");
+  });
+
   it("shows the 409 of a duplicated delivery", async () => {
     const user = userEvent.setup();
     const api = createApi({
