@@ -19,6 +19,7 @@ import {
 import { Link, useParams } from "react-router";
 
 import { useStudentPortalApi } from "@/app/providers";
+import { ActivityTypeBadge } from "@/components/ActivityTypeBadge";
 import {
   Button,
   EmptyState,
@@ -35,12 +36,14 @@ import { isBeforeDueDate } from "@/lib/format";
 import { ApiError } from "@/services/http";
 import type {
   AverageStatus,
+  GradeOrigin,
   StudentActivity,
   StudentDashboard,
   StudentGrades,
   StudentProfile,
   StudentSubmission,
   StudentSubmissions,
+  StudentSubject,
   SubmissionPayload,
   SubmissionStatus,
 } from "@/types/academic";
@@ -81,11 +84,23 @@ const SUBMISSION_STATUS_TONES: Record<SubmissionStatus, BadgeTone> = {
   CALIFICADA: "success",
 };
 
+const ORIGIN_LABELS: Record<GradeOrigin, string> = {
+  EVALUACION: "Evaluación",
+  ACTIVIDAD: "Actividad",
+};
+
 /** Spanish label of the average state returned by the backend. */
 function averageStatusLabel(status: AverageStatus): string {
   if (status === "DEFINITIVE") return "Definitivo";
   if (status === "PROVISIONAL") return "Provisional";
   return "No disponible";
+}
+
+/** Tone of the badge that shows the average state. */
+function averageStatusTone(status: AverageStatus): BadgeTone {
+  if (status === "DEFINITIVE") return "success";
+  if (status === "PROVISIONAL") return "warning";
+  return "neutral";
 }
 
 function submissionStatusLabel(status: SubmissionStatus): string {
@@ -341,6 +356,183 @@ export function StudentDashboardPage() {
   );
 }
 
+/**
+ * One subject of the student gradebook: assessments, weighted activities and the consolidated
+ * breakdown computed by the backend. The three parts are stacked so the whole subject reads as a
+ * single report.
+ */
+function SubjectGradesCard({ subject }: { subject: StudentSubject }) {
+  return (
+    <section className="card data-card">
+      <div className="table-toolbar">
+        <div>
+          <h2>{subject.subject}</h2>
+          <p>
+            Promedio {formatGrade(subject.average)} · {averageStatusLabel(subject.averageStatus)}
+          </p>
+        </div>
+      </div>
+
+      <div className="gradebook-section">
+        <h3 className="section-title">Evaluaciones</h3>
+        {subject.grades.length === 0 ? (
+          <p className="field-hint">Sin evaluaciones registradas.</p>
+        ) : (
+          <div className="table-scroll">
+            <table>
+              <caption className="sr-only">Calificaciones de {subject.subject}</caption>
+              <thead>
+                <tr>
+                  <th>Evaluación</th>
+                  <th>Ponderación</th>
+                  <th>Período</th>
+                  <th>Nota</th>
+                </tr>
+              </thead>
+              <tbody>
+                {subject.grades.map((grade) => (
+                  <tr key={grade.assessmentId}>
+                    <td data-label="Evaluación">{grade.assessment}</td>
+                    <td data-label="Ponderación">{grade.weight}%</td>
+                    <td data-label="Período">{grade.period}</td>
+                    <td data-label="Nota">
+                      {grade.grade === null ? (
+                        <StatusBadge tone="neutral">Pendiente</StatusBadge>
+                      ) : (
+                        <span className={gradePillClass(grade.grade)}>
+                          {formatGrade(grade.grade)}
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      <div className="gradebook-section">
+        <h3 className="section-title">Actividades</h3>
+        {subject.activities.length === 0 ? (
+          <p className="field-hint">Sin actividades ponderadas.</p>
+        ) : (
+          <div className="table-scroll">
+            <table>
+              <caption className="sr-only">Actividades de {subject.subject}</caption>
+              <thead>
+                <tr>
+                  <th>Actividad</th>
+                  <th>Tipo</th>
+                  <th>Ponderación</th>
+                  <th>Fecha límite</th>
+                  <th>Estado</th>
+                  <th>Nota</th>
+                </tr>
+              </thead>
+              <tbody>
+                {subject.activities.map((activity) => (
+                  <tr key={activity.activityId}>
+                    <td data-label="Actividad">{activity.activity}</td>
+                    <td data-label="Tipo">
+                      <ActivityTypeBadge type={activity.type} />
+                    </td>
+                    <td data-label="Ponderación">{activity.weight}%</td>
+                    <td data-label="Fecha límite">{formatDate(activity.dueDate)}</td>
+                    <td data-label="Estado">
+                      <StatusBadge tone={submissionStatusTone(activity.submissionStatus)}>
+                        {submissionStatusLabel(activity.submissionStatus)}
+                      </StatusBadge>
+                    </td>
+                    <td data-label="Nota">
+                      {activity.grade === null ? (
+                        <StatusBadge tone="neutral">Sin nota</StatusBadge>
+                      ) : (
+                        <span className={gradePillClass(activity.grade)}>
+                          {formatGrade(activity.grade)}
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      <div className="gradebook-section">
+        <h3 className="section-title">Consolidado</h3>
+
+        <h4 className="section-subtitle">Por origen</h4>
+        <div className="table-scroll">
+          <table>
+            <caption className="sr-only">Promedio por origen de {subject.subject}</caption>
+            <thead>
+              <tr>
+                <th>Origen</th>
+                <th>Ponderación</th>
+                <th>Promedio</th>
+                <th>Estado</th>
+              </tr>
+            </thead>
+            <tbody>
+              {subject.breakdown.byOrigin.map((row) => (
+                <tr key={row.origin}>
+                  <td data-label="Origen">{ORIGIN_LABELS[row.origin]}</td>
+                  <td data-label="Ponderación">{row.weight}%</td>
+                  <td data-label="Promedio">{formatGrade(row.average)}</td>
+                  <td data-label="Estado">
+                    <StatusBadge tone={averageStatusTone(row.averageStatus)}>
+                      {averageStatusLabel(row.averageStatus)}
+                    </StatusBadge>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <h4 className="section-subtitle">Por tipo de actividad</h4>
+        <div className="table-scroll">
+          <table>
+            <caption className="sr-only">Promedio por tipo de actividad de {subject.subject}</caption>
+            <thead>
+              <tr>
+                <th>Tipo</th>
+                <th>Ponderación</th>
+                <th>Promedio</th>
+                <th>Estado</th>
+              </tr>
+            </thead>
+            <tbody>
+              {subject.breakdown.byType.map((row) => (
+                <tr key={row.type}>
+                  <td data-label="Tipo">
+                    <ActivityTypeBadge type={row.type} />
+                  </td>
+                  <td data-label="Ponderación">{row.weight}%</td>
+                  <td data-label="Promedio">{formatGrade(row.average)}</td>
+                  <td data-label="Estado">
+                    <StatusBadge tone={averageStatusTone(row.averageStatus)}>
+                      {averageStatusLabel(row.averageStatus)}
+                    </StatusBadge>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <p className="field-hint">
+          Promedio de la asignatura: {formatGrade(subject.average)} ·{" "}
+          {averageStatusLabel(subject.averageStatus)}
+        </p>
+      </div>
+    </section>
+  );
+}
+
 /** Grades of the student grouped by subject, with the real weighted average of each one. */
 export function StudentGradesPage() {
   const api = useStudentPortalApi();
@@ -446,49 +638,7 @@ export function StudentGradesPage() {
           />
         </section>
       ) : (
-        filtered.map((item) => (
-          <section className="card data-card" key={item.subject}>
-            <div className="table-toolbar">
-              <div>
-                <h2>{item.subject}</h2>
-                <p>
-                  Promedio {formatGrade(item.average)} · {averageStatusLabel(item.averageStatus)}
-                </p>
-              </div>
-            </div>
-            <div className="table-scroll">
-              <table>
-                <caption className="sr-only">Calificaciones de {item.subject}</caption>
-                <thead>
-                  <tr>
-                    <th>Evaluación</th>
-                    <th>Ponderación</th>
-                    <th>Período</th>
-                    <th>Nota</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {item.grades.map((grade) => (
-                    <tr key={grade.assessmentId}>
-                      <td data-label="Evaluación">{grade.assessment}</td>
-                      <td data-label="Ponderación">{grade.weight}%</td>
-                      <td data-label="Período">{grade.period}</td>
-                      <td data-label="Nota">
-                        {grade.grade === null ? (
-                          <StatusBadge tone="neutral">Pendiente</StatusBadge>
-                        ) : (
-                          <span className={gradePillClass(grade.grade)}>
-                            {formatGrade(grade.grade)}
-                          </span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        ))
+        filtered.map((item) => <SubjectGradesCard key={item.subject} subject={item} />)
       )}
     </div>
   );

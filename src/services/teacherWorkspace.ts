@@ -13,6 +13,7 @@ import type {
   GradeBatch,
   GradeBatchPayload,
   GradeSubmissionPayload,
+  Gradebook,
   TeacherActivity,
   TeacherAssignments,
   TeacherAssessment,
@@ -85,6 +86,8 @@ export interface TeacherWorkspaceApi {
   getAssessmentGrades(assessmentId: number, accessToken: string): Promise<AssessmentGrades>;
   /** Records (or updates) the grades of a group in one assessment. */
   saveGrades(assessmentId: number, payload: GradeBatchPayload, accessToken: string): Promise<GradeBatch>;
+  /** Unified gradebook of an assignment: assessments and activities in a single grid. */
+  getGradebook(assignmentId: number, accessToken: string): Promise<Gradebook>;
 }
 
 /** Creates a client bound to a given HTTP client (or to the default one). */
@@ -181,6 +184,11 @@ export function createTeacherWorkspaceApi(client: HttpClient = httpClient): Teac
       client.post<GradeBatch>(
         `${TEACHER_WORKSPACE_BASE_PATH}/assessments/${assessmentId}/grades`,
         payload,
+        accessToken,
+      ),
+    getGradebook: (assignmentId, accessToken) =>
+      client.get<Gradebook>(
+        `${TEACHER_WORKSPACE_BASE_PATH}/assignments/${assignmentId}/gradebook`,
         accessToken,
       ),
   };

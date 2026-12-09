@@ -12,6 +12,7 @@ import { ApiError } from "@/services/http";
 import type { TeacherWorkspaceApi } from "@/services/teacherWorkspace";
 import type {
   AssignmentStudents,
+  Gradebook,
   TeacherAssessment,
   TeacherAssignments,
   TeacherStudent,
@@ -84,6 +85,39 @@ const ASSESSMENT: TeacherAssessment = {
   active: true,
 };
 
+const GRADEBOOK: Gradebook = {
+  assignment: { id: 1, subject: "Matemáticas", grade: "8", group: "A", academicYear: 2026 },
+  totals: { weightedSum: 175, weightSum: 70, average: 4.3, averageStatus: "PROVISIONAL" },
+  columns: [
+    { id: 10, label: "Parcial de álgebra", origin: "EVALUACION", weight: 40, kind: null },
+    { id: 20, label: "Taller de ecuaciones lineales", origin: "ACTIVIDAD", weight: 30, kind: "TALLER" },
+  ],
+  rows: [
+    {
+      studentId: 1,
+      nombres: "Mariana",
+      apellidos: "Gómez",
+      average: 4.5,
+      averageStatus: "DEFINITIVE",
+      cells: [
+        { grade: 4.5, submissionStatus: null, submissionId: null },
+        { grade: 4.4, submissionStatus: "CALIFICADA", submissionId: 11 },
+      ],
+    },
+    {
+      studentId: 2,
+      nombres: "Juan",
+      apellidos: "Pérez",
+      average: null,
+      averageStatus: "UNAVAILABLE",
+      cells: [
+        { grade: null, submissionStatus: null, submissionId: null },
+        { grade: null, submissionStatus: "PENDIENTE", submissionId: null },
+      ],
+    },
+  ],
+};
+
 function createApi(overrides: Partial<TeacherWorkspaceApi> = {}): TeacherWorkspaceApi {
   return {
     getAssignments: vi.fn(async () => ASSIGNMENTS),
@@ -115,6 +149,14 @@ function createApi(overrides: Partial<TeacherWorkspaceApi> = {}): TeacherWorkspa
         { id: 2, studentId: 2, grade: 3 },
       ],
     })),
+    getGradebook: vi.fn(
+      async (assignmentId: number): Promise<Gradebook> => ({
+        assignment: { id: assignmentId, subject: "Matemáticas", grade: "8", group: "A", academicYear: 2026 },
+        totals: { weightedSum: 0, weightSum: 0, average: null, averageStatus: "UNAVAILABLE" },
+        columns: [],
+        rows: [],
+      }),
+    ),
     ...overrides,
   };
 }
@@ -352,5 +394,81 @@ describe("GradesPage", () => {
     renderGrades(api);
 
     expect(await screen.findByRole("alert")).toHaveTextContent("The teacher scope is required.");
+  });
+
+  it("renders the three gradebook tabs and switches between them", async () => {
+    const user = userEvent.setup();
+    const api = createApi({ getGradebook: vi.fn(async () => GRADEBOOK) });
+    renderGrades(api);
+
+    await screen.findByText("Mariana Gómez");
+    expect(screen.getByRole("tab", { name: "Evaluaciones" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+
+    await user.click(screen.getByRole("tab", { name: "Actividades" }));
+    expect(screen.getByRole("tab", { name: "Actividades" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(screen.getByRole("heading", { name: "Actividades ponderadas" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("columnheader", { name: /taller de ecuaciones lineales/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("columnheader", { name: /parcial de álgebra/i }),
+    ).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: "Consolidado" }));
+    expect(screen.getByRole("heading", { name: "Consolidado del período" })).toBeInTheDocument();
+    expect(api.getGradebook).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the origin badges and the consolidated average in the Consolidado tab", async () => {
+    const user = userEvent.setup();
+    const api = createApi({ getGradebook: vi.fn(async () => GRADEBOOK) });
+    renderGrades(api);
+
+    await screen.findByText("Mariana Gómez");
+    await user.click(screen.getByRole("tab", { name: "Consolidado" }));
+
+    expect(screen.getByTestId("consolidated-average")).toHaveTextContent("4,3");
+    expect(
+      screen.getByRole("columnheader", { name: /parcial de álgebra/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("columnheader", { name: /taller de ecuaciones lineales/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Evaluación")).toBeInTheDocument();
+    expect(screen.getByText("Actividad")).toBeInTheDocument();
+    expect(screen.getByText("Taller")).toBeInTheDocument();
+    expect(screen.getByText("Provisional")).toBeInTheDocument();
+    expect(api.getGradebook).toHaveBeenCalledWith(1, "teacher-token");
+  });
+
+  it("shows an empty state when the gradebook has no columns", async () => {
+    const user = userEvent.setup();
+    renderGrades(createApi());
+
+    await screen.findByText("Mariana Gómez");
+    await user.click(screen.getByRole("tab", { name: "Consolidado" }));
+
+    expect(await screen.findByText("Sin columnas de calificación")).toBeInTheDocument();
+  });
+
+  it("surfaces the getGradebook ApiError through the alert role", async () => {
+    const user = userEvent.setup();
+    const api = createApi({
+      getGradebook: vi.fn(async () => {
+        throw new ApiError(403, "ACCESS_DENIED", "The gradebook is not available.");
+      }),
+    });
+    renderGrades(api);
+
+    await screen.findByText("Mariana Gómez");
+    await user.click(screen.getByRole("tab", { name: "Actividades" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("The gradebook is not available.");
   });
 });

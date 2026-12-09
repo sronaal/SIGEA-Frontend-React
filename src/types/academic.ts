@@ -91,12 +91,48 @@ export interface StudentGrade {
   feedback: string | null;
 }
 
+/** Activity of a subject with its weight and the delivery state derived by the backend. */
+export interface StudentSubjectActivity {
+  activityId: number;
+  activity: string;
+  type: ActivityType;
+  weight: number;
+  grade: number | null;
+  dueDate: string;
+  submissionStatus: SubmissionStatus;
+  submissionId: number | null;
+}
+
+/** Weighted average of the assessments or the activities of a subject. */
+export interface OriginBreakdown {
+  origin: GradeOrigin;
+  average: number | null;
+  averageStatus: AverageStatus;
+  weight: number;
+}
+
+/** Weighted average of one pedagogical activity type inside a subject. */
+export interface TypeBreakdown {
+  type: ActivityType;
+  average: number | null;
+  averageStatus: AverageStatus;
+  weight: number;
+}
+
+/** Consolidated breakdown of one subject, split by origin and by activity type. */
+export interface StudentBreakdown {
+  byOrigin: OriginBreakdown[];
+  byType: TypeBreakdown[];
+}
+
 /** Average and breakdown of one subject. */
 export interface StudentSubject {
   subject: string;
   average: number | null;
   averageStatus: AverageStatus;
   grades: StudentGrade[];
+  activities: StudentSubjectActivity[];
+  breakdown: StudentBreakdown;
 }
 
 /** Body of `GET /api/v1/students/me/grades`. */
@@ -355,4 +391,54 @@ export interface GradeBatch {
 /** Body of `POST /api/v1/assessments/{id}/grades`. */
 export interface GradeBatchPayload {
   records: Array<{ studentId: number; grade: number }>;
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Unified gradebook (mirror of `com.sigea.teacherworkspace.dto.GradebookResponse`)
+ * ---------------------------------------------------------------------------------------------- */
+
+/** Origin of a gradebook column: an assessment or an activity. */
+export type GradeOrigin = "EVALUACION" | "ACTIVIDAD";
+
+/** Column of the gradebook: one assessment or one activity of the assignment. */
+export interface GradebookColumn {
+  id: number;
+  label: string;
+  origin: GradeOrigin;
+  weight: number;
+  /** Pedagogical type; only present for activity columns. */
+  kind: ActivityType | null;
+}
+
+/** Grade of one student in one column; `null` when the student has no grade yet. */
+export interface GradebookCell {
+  grade: number | null;
+  submissionStatus: SubmissionStatus | null;
+  submissionId: number | null;
+}
+
+/** One student row; the cells align positionally with `Gradebook.columns`. */
+export interface GradebookRow {
+  studentId: number;
+  nombres: string;
+  apellidos: string;
+  average: number | null;
+  averageStatus: AverageStatus;
+  cells: GradebookCell[];
+}
+
+/** Consolidated average of the whole gradebook, computed by the backend. */
+export interface GradebookTotals {
+  weightedSum: number;
+  weightSum: number;
+  average: number | null;
+  averageStatus: AverageStatus;
+}
+
+/** Body of `GET /api/v1/assignments/{id}/gradebook`. */
+export interface Gradebook {
+  assignment: AssignmentSummary;
+  totals: GradebookTotals;
+  columns: GradebookColumn[];
+  rows: GradebookRow[];
 }

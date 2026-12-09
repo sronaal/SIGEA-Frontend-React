@@ -395,3 +395,24 @@ tbody tr:hover { background: #fafbfe; }
   .parent-header-actions .btn { padding-inline: .7rem; }
   .language-toggle { min-height: 2.75rem; }
 }
+
+/* Unified gradebook: tab bar, consolidated grid and per-subject sections */
+.tab-bar { display: flex; gap: .3rem; padding: .3rem; border: 1px solid var(--border); border-radius: .8rem; background: var(--bg); margin-bottom: 1rem; overflow-x: auto; }
+.tab-button { display: inline-flex; align-items: center; gap: .45rem; border: 0; background: transparent; color: var(--muted); padding: .6rem .9rem; border-radius: .6rem; font-weight: 700; cursor: pointer; white-space: nowrap; min-height: 2.5rem; }
+.tab-button svg { width: 1rem; height: 1rem; }
+.tab-button:hover { background: white; color: var(--text); }
+.tab-button[aria-selected="true"] { background: white; color: var(--primary-dark); box-shadow: var(--shadow); }
+.gradebook-column-head { display: flex; flex-direction: column; align-items: flex-start; gap: .35rem; text-transform: none; letter-spacing: 0; }
+.gradebook-column-head strong { font-size: .85rem; color: var(--text); }
+.gradebook-column-head small { color: var(--muted); font-size: .75rem; font-weight: 600; }
+.gradebook-average { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+.consolidated-total { display: flex; flex-direction: column; align-items: flex-end; gap: .35rem; }
+.consolidated-total span { color: var(--muted); font-size: .75rem; }
+.consolidated-total strong { font-size: 1.6rem; letter-spacing: -.03em; }
+.gradebook-section { padding: 1rem 1.25rem; border-top: 1px solid var(--border); }
+.gradebook-section:first-of-type { border-top: 0; }
+.section-title { font-size: .95rem; margin: 0; }
+.section-subtitle { font-size: .78rem; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 1rem 0 0; }
+@media (max-width: 720px) {
+  .consolidated-total { align-items: flex-start; }
+}

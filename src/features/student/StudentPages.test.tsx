@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useEffect } from "react";
 import type { ReactNode } from "react";
@@ -115,6 +115,8 @@ const GRADES: StudentGrades = {
           feedback: null,
         },
       ],
+      activities: [],
+      breakdown: { byOrigin: [], byType: [] },
     },
     {
       subject: "Ciencias Naturales",
@@ -130,6 +132,8 @@ const GRADES: StudentGrades = {
           feedback: null,
         },
       ],
+      activities: [],
+      breakdown: { byOrigin: [], byType: [] },
     },
   ],
 };
@@ -340,6 +344,66 @@ describe("StudentGradesPage", () => {
     ).not.toBeInTheDocument();
     expect(screen.queryByText("Sin observaciones")).not.toBeInTheDocument();
     expect(api.getGrades).toHaveBeenCalledWith("student-token");
+  });
+
+  it("renders the weighted activities and the consolidated breakdown of a subject", async () => {
+    const grades: StudentGrades = {
+      generalAverage: 4.45,
+      averageStatus: "PROVISIONAL",
+      subjects: [
+        {
+          subject: "Matemáticas",
+          average: 4.45,
+          averageStatus: "PROVISIONAL",
+          grades: [
+            {
+              assessmentId: 1,
+              assessment: "Parcial 1",
+              weight: 40,
+              grade: 4.5,
+              period: 2,
+              feedback: "Buen trabajo.",
+            },
+          ],
+          activities: [
+            {
+              activityId: 21,
+              activity: "Taller de ecuaciones lineales",
+              type: "TALLER",
+              weight: 30,
+              grade: 4.4,
+              dueDate: "2026-05-20T10:00:00",
+              submissionStatus: "CALIFICADA",
+              submissionId: 5,
+            },
+          ],
+          breakdown: {
+            byOrigin: [
+              { origin: "EVALUACION", average: 4.5, averageStatus: "DEFINITIVE", weight: 40 },
+              { origin: "ACTIVIDAD", average: 4.4, averageStatus: "PROVISIONAL", weight: 30 },
+            ],
+            byType: [{ type: "TALLER", average: 4.4, averageStatus: "PROVISIONAL", weight: 30 }],
+          },
+        },
+      ],
+    };
+    const api = createApi({ getGrades: vi.fn(async () => grades) });
+    renderScreen(<StudentGradesPage />, api);
+
+    const card = (await screen.findByRole("heading", { name: "Matemáticas" })).closest("section");
+    expect(card).not.toBeNull();
+    const withinCard = within(card as HTMLElement);
+
+    // Actividades section shows the weighted activity, its type, weight and delivery state.
+    expect(withinCard.getByText("Taller de ecuaciones lineales")).toBeInTheDocument();
+    expect(withinCard.getByText("Calificada")).toBeInTheDocument();
+    expect(withinCard.getAllByText("Taller").length).toBeGreaterThan(0);
+
+    // Consolidado section exposes the backend-computed breakdown by origin and by type.
+    expect(withinCard.getByText("Por origen")).toBeInTheDocument();
+    expect(withinCard.getByText("Por tipo de actividad")).toBeInTheDocument();
+    expect(withinCard.getAllByText("4,4").length).toBeGreaterThan(0);
+    expect(withinCard.getAllByText("Provisional").length).toBeGreaterThan(0);
   });
 
   it("shows an empty state when the student has no grades", async () => {
