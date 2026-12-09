@@ -44,6 +44,8 @@ const TEACHER_SESSION: AuthSession = {
 function createApi(session: AuthSession = STUDENT_SESSION): AuthApi {
   return {
     login: vi.fn(async () => session),
+    refresh: vi.fn(async () => session),
+    logout: vi.fn(async () => undefined),
     me: vi.fn(async () => ({
       scope: session.scope,
       role: session.role,

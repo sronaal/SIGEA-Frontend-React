@@ -38,7 +38,19 @@ export interface AuthSession {
   scope: AuthScope;
   role: AuthRole;
   expiresAt: string;
+  /**
+   * Opaque token that renews the access token. The backend always mints it on login and refresh;
+   * it stays optional here only so test fixtures that predate the refresh flow keep type-checking.
+   */
+  refreshToken?: string;
+  /** Expiration of the refresh token reported by the backend. */
+  refreshExpiresAt?: string;
   user: AuthUser;
+}
+
+/** Body of `POST /api/v1/auth/refresh` and `POST /api/v1/auth/logout`. */
+export interface RefreshPayload {
+  refreshToken: string;
 }
 
 /** Body of the 200 answer of `GET /api/v1/auth/me`. */

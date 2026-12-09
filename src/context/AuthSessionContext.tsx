@@ -1,6 +1,8 @@
-import { createContext, useCallback, useContext, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useMemo, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 
+import { authApi } from "@/services/auth";
+import { sessionStore } from "@/services/sessionStore";
 import type { AuthRole, AuthScope, AuthSession, AuthUser } from "@/types/auth";
 
 /**
@@ -30,14 +32,21 @@ export interface AuthSessionValue {
 const AuthSessionContext = createContext<AuthSessionValue | null>(null);
 
 export function AuthSessionProvider({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState<AuthSession | null>(null);
+  // The session lives in the external store, so the HTTP client can renew it on a 401 and the
+  // provider re-renders with the renewed token without coupling the client to React.
+  const session = useSyncExternalStore(sessionStore.subscribe, sessionStore.get, sessionStore.get);
 
   const startSession = useCallback((next: AuthSession) => {
-    setSession(next);
+    sessionStore.set(next);
   }, []);
 
   const clearSession = useCallback(() => {
-    setSession(null);
+    const refreshToken = sessionStore.get()?.refreshToken;
+    if (refreshToken) {
+      // Fire-and-forget: the local session is cleared even if the revoke call fails.
+      void authApi.logout(refreshToken).catch(() => undefined);
+    }
+    sessionStore.set(null);
   }, []);
 
   const value = useMemo<AuthSessionValue>(
